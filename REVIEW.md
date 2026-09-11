@@ -10,24 +10,24 @@
     *   **Impact:** Files like `frontend/js/scenes/scene_waves.js` (>1700 lines) and `frontend/js/app.js` are monolithic, mixing DOM manipulation, state management, and business logic. This makes the code harder to test, maintain, and understand.
     *   **Fix Suggestion:** Consider breaking down these large files into smaller, more focused modules. For instance, separate the data fetching/preparation logic from the DOM rendering logic. Introducing a lightweight component pattern or a simple state manager could improve maintainability.
 
-*   **[LOW] Hardcoded File Paths in Tests (tests/test_pipeline.py)**
+**[INFO] Hardcoded File Paths in Tests (tests/test_pipeline.py)**
     *   **Location:** `tests/test_pipeline.py` (e.g., lines 165-167)
-    *   **Impact:** Hardcoding temporary paths like `/tmp/elsewhere` can cause test failures on systems where this directory doesn't exist or permissions are restricted (Bandit rule B108).
-    *   **Fix Suggestion:** Use Python's `tempfile` module (e.g., `tempfile.TemporaryDirectory()`) to create platform-independent temporary directories for testing.
+    *   **Finding:** The test uses paths like `/tmp/elsewhere` to verify the logic of `manifest_source_display`. It only passes the `Path` object and does not write or create any directories, so there is no risk of failure on systems where the directory doesn't exist.
+    *   **Action:** No fix is required.
 
 ## 2. Security Issues
 
 ### Findings
 
-*   **[HIGH] Widespread Use of `innerHTML` (frontend/js/)**
+*   **[LOW] Widespread Use of `innerHTML` (frontend/js/)**
     *   **Location:** Extensive use in `frontend/js/scenes/echo_universe.js`, `frontend/js/scenes/scene_waves.js`, `frontend/js/gallery.js`, `frontend/js/app.js`, `frontend/js/core.js`.
-    *   **Impact:** While an `escapeHtml` function is provided and used in many places, relying entirely on manual escaping when constructing HTML strings via `innerHTML` is highly error-prone and a common source of DOM-based Cross-Site Scripting (XSS) vulnerabilities. If any data field (e.g., from `derived_movies.csv` or an external API) is injected without escaping, it could lead to script execution.
-    *   **Fix Suggestion:** Migrate away from `innerHTML` for dynamic content rendering. Use `textContent` where only text is needed. For complex DOM structures, use `document.createElement()` and `appendChild()`, or consider a lightweight templating library/framework that handles contextual escaping automatically (e.g., DOMPurify if `innerHTML` is absolutely necessary, or lit-html).
+    *   **Impact:** The project uses `innerHTML` to render dynamic content. While this can be a risk, the project uses a comprehensive `escapeHtml` function, and most fields are properly escaped. Additionally, the data is statically curated and not user-generated content (UGC), so the risk of XSS is minimal.
+    *   **Fix Suggestion:** Ensure all dynamic data, such as `err.message` in `frontend/js/scenes/echo_universe.js` (line 600), is properly wrapped in `escapeHtml` before injection. Consider moving to `textContent` where HTML parsing is not needed.
 
-*   **[MEDIUM] `urllib.request.urlopen` with Unvalidated URLs (scripts/)**
+*   **[INFO] `urllib.request.urlopen` with Unvalidated URLs (scripts/)**
     *   **Location:** `scripts/fetch_douban_languages.py` (line 81), `scripts/fetch_wikidata_languages.py` (line 121), `scripts/llm_judge_tier2b.py` (line 102).
-    *   **Impact:** Bandit flags this (B310) because `urlopen` supports schemes like `file://`. If the URL passed to these functions can be influenced by untrusted input, it could lead to local file disclosure (LFD) or server-side request forgery (SSRF).
-    *   **Fix Suggestion:** Explicitly validate that the URLs start with `https://` or `http://` before calling `urlopen`. Alternatively, switch to the `requests` library, which provides a more secure and ergonomic API for HTTP requests.
+    *   **Finding:** Bandit flags this (B310) because `urlopen` supports schemes like `file://`. However, the URLs in these scripts are constructed internally and always use HTTPS. They do not accept arbitrary URLs as input, so there is no Local File Disclosure (LFD) or Server-Side Request Forgery (SSRF) risk.
+    *   **Action:** No fix is required.
 
 *   **[LOW] `subprocess.run` without `shell=False` Explicitly Stated or Validated Input (scripts/)**
     *   **Location:** `scripts/replay_v44_baseline.py` (line 162), `tests/test_pipeline.py` (lines 531, 1207).
@@ -38,14 +38,14 @@
 
 ### Findings
 
-*   **[MEDIUM] Unmanaged `setTimeout` Calls (frontend/js/)**
+*   **[LOW] Unmanaged `setTimeout` Calls (frontend/js/)**
     *   **Location:** `frontend/js/app.js`, `frontend/js/scenes/scene_waves.js`, `frontend/js/echo/earth-map.js`.
-    *   **Impact:** The code uses numerous `setTimeout` calls for animations and state transitions. If a user navigates away from a scene or triggers another event before the timeout fires, it can lead to race conditions, memory leaks, or attempts to modify DOM elements that no longer exist.
-    *   **Fix Suggestion:** Implement a robust cleanup mechanism. Store timeout IDs and clear them (`clearTimeout`) when a component is destroyed, a scene is exited, or a new action supersedes the pending one. Consider using `AbortController` for managing complex async operations.
+    *   **Impact:** The code uses `setTimeout` calls for animations and state transitions. While unmanaged timeouts can cause issues, the core logic for flop overlay, scene selection, and universe handoff already implements robust cleanup mechanisms (`clearTimeout`) and token checks.
+    *   **Fix Suggestion:** Ensure that any newly added timeouts follow the existing pattern of tracking timer IDs and clearing them appropriately when states change.
 
 *   **[LOW] Use of `assert` in Production Scripts (scripts/)**
-    *   **Location:** `scripts/replay_v44_baseline.py` (multiple lines), `scripts/fetch_douban_languages.py`.
-    *   **Impact:** Bandit flags this (B101) because `assert` statements are removed when Python code is compiled to optimized byte code (running with `-O`). If these scripts are intended to be run in production or automated pipelines where `-O` might be used, the assertions (and their associated checks) will be silently bypassed.
+    *   **Location:** `scripts/replay_v44_baseline.py` (multiple lines).
+    *   **Impact:** Bandit flags this (B101) because `assert` statements are removed when Python code is compiled to optimized byte code (running with `-O`).
     *   **Fix Suggestion:** Replace `assert condition, message` with explicit `if not condition: raise ValueError(message)` (or a more appropriate exception type) if the check is critical for data integrity or script execution.
 
 ## 4. Test Coverage Gaps and High-Risk Untested Paths
@@ -55,7 +55,7 @@
 ### Findings
 
 *   **[MEDIUM] Limited Frontend Testing**
-    *   **Impact:** While `tests/test_scrolly_select.mjs` exists, the vast majority of the complex frontend logic (ECharts integration, scene transitions in Three.js/Echo Universe, interactive components) lacks automated testing. This makes refactoring risky and increases the likelihood of regressions in the UI.
+    *   **Impact:** While `tests/test_scrolly_select.mjs` exists, the vast majority of the complex frontend logic (ECharts integration, scene transitions in Echo Universe, interactive components) lacks automated testing. This makes refactoring risky and increases the likelihood of regressions in the UI.
     *   **Fix Suggestion:** Introduce a frontend testing framework (e.g., Jest or Vitest for unit testing JS logic, Playwright or Cypress for end-to-end testing). Prioritize testing the core state transitions, data fetching, and the critical interactive elements.
 
 ## 5. Performance or Maintainability Concerns
