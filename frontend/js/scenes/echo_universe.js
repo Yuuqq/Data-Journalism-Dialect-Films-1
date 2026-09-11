@@ -596,7 +596,7 @@
         } catch (err) {
             console.error('EchoUniverseScene init failed:', err);
             if (mapWrap) {
-                const detail = err && err.message ? `（${err.message}）` : '';
+                const detail = err && err.message ? `（${escapeHtml(err.message)}）` : '';
                 mapWrap.innerHTML = `<p style="padding:2rem;color:#d4a574;line-height:1.7;">故事宇宙数据加载失败${detail}。请确认已执行 <code style="color:#E8E4DC;">npm run build</code>，并通过 <code style="color:#E8E4DC;">python serve.py</code> 打开 <code style="color:#E8E4DC;">/frontend/index.html</code>。</p>`;
             }
             return false;
